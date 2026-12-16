@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Store and check out every file byte for byte: the hook pack's hashes, the source zip and the
+# snapshots' git tree ids must not depend on a checkout's line-ending settings. The upstream
+# snapshots under src/ keep their own .gitattributes files, which take precedence inside their
+# folders; their blobs stay byte-identical to upstream's (tests/test_sources.py).
+* -text
