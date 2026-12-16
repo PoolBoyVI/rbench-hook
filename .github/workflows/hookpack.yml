@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 The rbench contributors
+#
+# Builds the hook pack with the pinned MSVC toolset of toolchain.env, offline, twice in two folders,
+# and fails unless both builds are identical. A tag hook-pack-<n> also makes a draft release with
+# hook-pack-<n>.zip, hook-pack-<n>-source.zip, SHA256SUMS.txt and hook-pack.json.
+# Every action is pinned by commit; the token is read-only except in the release job.
+name: hook pack
+
+on:
+  push:
+    branches: [main]
+    tags: ["hook-pack-*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hookpack-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Python ${{ matrix.python }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Tests (each file alone)
+        run: |
+          $failed = 0
+          foreach ($test in Get-ChildItem tests\test_*.py) {
+            python -I $test.FullName
+            if ($LASTEXITCODE) { $failed++ }
+          }
+          if ($failed) { throw "$failed test file(s) failed" }
+
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out (folder a)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: a
+          persist-credentials: false
+
+      - name: Pinned MSVC toolset (install, select, check cl)
+        # The first step after the checkout that holds the pins: it prints cl and fails when cl is
+        # not toolchain.env's CL_VERSION. Nothing is built before it.
+        run: |
+          $pins = @{}
+          foreach ($line in Get-Content a\toolchain.env) {
+            if ($line -match '^([A-Z_]+)=(.+)$') { $pins[$Matches[1]] = $Matches[2] }
+          }
+          $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+          $vs = & (Join-Path $installer 'vswhere.exe') -latest -products * -version '[17.0,18.0)' `
+                  -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio 2022 with the C++ tools is not on this image' }
+          Write-Host "Visual Studio: $vs"
+          Write-Host "adding $($pins.VC_COMPONENT) and $($pins.SDK_COMPONENT)"
+          $arguments = @('/c', 'vs_installer.exe', 'modify', '--installPath', "`"$vs`"",
+                         '--add', $pins.VC_COMPONENT, '--add', $pins.SDK_COMPONENT,
+                         '--quiet', '--norestart', '--nocache')
+          $process = Start-Process -FilePath cmd.exe -ArgumentList $arguments -WorkingDirectory $installer `
+                       -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -notin 0, 3010) { throw "the Visual Studio installer failed: $($process.ExitCode)" }
+          cmd /d /c "call a\tools\msvc_env.cmd"
+          if ($LASTEXITCODE) { throw "cl is not the pinned $($pins.CL_VERSION)" }
+
+      - name: Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Tag matches the hook pack number
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = python -I a\tools\make_manifest.py version
+          if ($env:TAG -ne "hook-pack-$version") { throw "tag $env:TAG is not hook-pack-$version" }
+
+      - name: Build in folder a
+        run: |
+          cmd /d /c "a\build_hook.cmd"
+          if ($LASTEXITCODE) { throw 'build_hook failed' }
+          cmd /d /c "a\build_plugin.cmd"
+          if ($LASTEXITCODE) { throw 'build_plugin failed' }
+          python -I a\tools\make_natives.py
+          if ($LASTEXITCODE) { throw 'make_natives failed' }
+          python -I a\tools\make_manifest.py build
+          if ($LASTEXITCODE) { throw 'make_manifest failed' }
+
+      - name: Check out (folder second\b)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: second/b
+          persist-credentials: false
+
+      - name: Build in folder second\b
+        run: |
+          cmd /d /c "second\b\build_hook.cmd"
+          if ($LASTEXITCODE) { throw 'build_hook failed' }
+          cmd /d /c "second\b\build_plugin.cmd"
+          if ($LASTEXITCODE) { throw 'build_plugin failed' }
+          python -I second\b\tools\make_natives.py
+          if ($LASTEXITCODE) { throw 'make_natives failed' }
+          python -I second\b\tools\make_manifest.py build
+          if ($LASTEXITCODE) { throw 'make_manifest failed' }
+
+      - name: The two builds are identical
+        run: |
+          python -I a\tools\make_manifest.py compare a\out second\b\out
+          if ($LASTEXITCODE) { throw 'the two builds differ' }
+          $version = python -I a\tools\make_manifest.py version
+          python -I a\tools\make_manifest.py verify "a\out\hook-pack-$version.zip" --manifest a\out\hook-pack.json
+          if ($LASTEXITCODE) { throw 'the pack does not verify' }
+          Get-Content a\out\SHA256SUMS.txt
+          Get-Content a\out\hook-pack.json
+
+      - name: Upload the hook pack
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: hook-pack
+          path: |
+            a/out/hook-pack.json
+            a/out/hook-pack-*.zip
+            a/out/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Upload the build logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: build-logs
+          path: |
+            a/out/build/*.log
+            second/b/out/build/*.log
+          if-no-files-found: ignore
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/hook-pack-')
+    needs: [tests, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download the hook pack
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: hook-pack
+          path: dist
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          number="${TAG#hook-pack-}"
+          {
+            echo "Hook pack ${number}: ScriptHook VI bfb9a3e3 (unmodified), VIrage benchmark_flyover 53730c25, native table 1794606036."
+            echo
+            echo "Built by ${RUN_URL} with the pinned toolset of toolchain.env, twice in two folders with identical results."
+            echo "The corresponding source is hook-pack-${number}-source.zip. Check the assets against SHA256SUMS.txt:"
+            echo
+            echo '```'
+            cat dist/SHA256SUMS.txt
+            echo '```'
+          } > notes.md
+          gh release create "$TAG" --draft --verify-tag --title "Hook pack ${number}" --notes-file notes.md \
+            "dist/hook-pack-${number}.zip" "dist/hook-pack-${number}-source.zip" dist/SHA256SUMS.txt dist/hook-pack.json

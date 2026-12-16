@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build outputs (build_hook.cmd, build_plugin.cmd, tools/make_*.py).
+/out/
+__pycache__/
