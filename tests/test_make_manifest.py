@@ -70,12 +70,14 @@ def write(path, data):
 
 
 def make_build_tree(folder, project, cl="19.44.35230", tools="14.44.35207", sdk="10.0.26100.0", brepro=True,
-                    generator="Visual Studio 17 2022"):
+                    generator="Visual Studio 17 2022", pathmap=True):
     write(os.path.join(folder, "CMakeCache.txt"), "# cache\nCMAKE_GENERATOR:INTERNAL=%s\n" % generator)
     write(os.path.join(folder, "CMakeFiles", "3.31.6", "CMakeCXXCompiler.cmake"),
           'set(CMAKE_CXX_COMPILER "/vs/VC/Tools/MSVC/%s/bin/Hostx64/x64/cl.exe")\n'
           'set(CMAKE_CXX_COMPILER_VERSION "%s.0")\n' % (tools, cl))
     options = "/Brepro /PDBALTPATH:%%%%_PDB%%%%" if brepro else "/machine:x64"
+    if pathmap:
+        options += " /experimental:deterministic /pathmap:/x/src=\\rbench-hook\\src"
     write(os.path.join(folder, project), "<Project><WindowsTargetPlatformVersion>%s</WindowsTargetPlatformVersion>"
                                          "<AdditionalOptions>%s</AdditionalOptions></Project>" % (sdk, options))
 
@@ -162,8 +164,17 @@ class Toolchain(unittest.TestCase):
         make_build_tree(folder, "x.vcxproj")
         facts = mm.build_tree_facts(folder, "x.vcxproj")
         self.assertEqual(facts, {"generator": "Visual Studio 17 2022", "cl_version": "19.44.35230",
-                                 "msvc_tools": "14.44.35207", "windows_sdk": "10.0.26100.0", "brepro": True})
-        self.assertEqual(mm.check_toolchain(facts, self.pins, "x"), [])
+                                 "msvc_tools": "14.44.35207", "windows_sdk": "10.0.26100.0", "brepro": True,
+                                 "pathmap": True})
+        self.assertEqual(mm.check_toolchain(facts, self.pins, "x", pathmap=True), [])
+
+    def test_core_build_needs_the_path_map(self):
+        folder = os.path.join(self.tmp.name, "b")
+        make_build_tree(folder, "x.vcxproj", pathmap=False)
+        facts = mm.build_tree_facts(folder, "x.vcxproj")
+        self.assertEqual(mm.check_toolchain(facts, self.pins, "plugin build"), [])
+        self.assertEqual(mm.check_toolchain(facts, self.pins, "hook build", pathmap=True),
+                         ["hook build: the project was not built with /experimental:deterministic and /pathmap"])
 
     def test_every_difference_named(self):
         folder = os.path.join(self.tmp.name, "b")
@@ -288,7 +299,8 @@ class Build(unittest.TestCase):
         self.assertEqual(manifest["natives"], {"file": "natives/1794606036.json", "entries": 3, "required_present": 2})
         self.assertEqual(manifest["toolchain"], {
             "runner_image": "local build (not windows-2022)", "vc_component": "Example.Component", "vcvars_ver": "14.44",
-            "cl_version": "19.99.11111", "generator": "Visual Studio 17 2022", "flags": ["/Brepro", "/PDBALTPATH:%_PDB%"]})
+            "cl_version": "19.99.11111", "generator": "Visual Studio 17 2022", "flags": ["/Brepro", "/PDBALTPATH:%_PDB%"],
+            "core_flags": ["/experimental:deterministic", "/pathmap:<repository>\\src=\\rbench-hook\\src"]})
         self.assertEqual(sorted(manifest["files"]), ["LICENSES/Example-MIT.txt", "NOTICE.md", mm.NATIVES, mm.PLUGIN, mm.CORE])
         with open(self.source, "rb") as handle:
             self.assertEqual(manifest["source_zip"], {"name": "hook-pack-1-source.zip",
@@ -445,6 +457,7 @@ class RealPack(unittest.TestCase):
             self.assertIn(name, files)
         self.assertEqual(self.manifest["natives"], {"file": mm.NATIVES, "entries": 81, "required_present": 39})
         self.assertEqual(self.manifest["toolchain"]["flags"], ["/Brepro", "/PDBALTPATH:%_PDB%"])
+        self.assertEqual(self.manifest["toolchain"]["core_flags"], mm.CORE_FLAGS)
         for name, (digest, size) in mm.CROSS_CHECK.get(self.manifest["toolchain"]["cl_version"], {}).items():
             self.assertEqual((files[name]["sha256"], files[name]["bytes"]), (digest, size))
 

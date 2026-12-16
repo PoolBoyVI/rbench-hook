@@ -51,6 +51,9 @@ NOTICE = "NOTICE.md"
 LICENSES = "LICENSES"
 SUMS = "SHA256SUMS.txt"
 FLAGS = ["/Brepro", "/PDBALTPATH:%_PDB%"]
+# The core build adds these (tools/reproducible.cmake): MSVC hashes the absolute path of a source file into
+# the names of its anonymous namespaces, which reach the DLL's RTTI; mapped paths keep the DLL folder-free.
+CORE_FLAGS = ["/experimental:deterministic", "/pathmap:<repository>\\src=\\rbench-hook\\src"]
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 
 # Where every part of the corresponding source comes from. "tree" is the git tree id of the
@@ -172,11 +175,13 @@ def build_tree_facts(build, project):
             "cl_version": ".".join(compiler.split(".")[:3]) if compiler else None,
             "msvc_tools": tools,
             "windows_sdk": sdk.group(1) if sdk else None,
-            "brepro": "/Brepro" in project_text and "PDBALTPATH" in project_text}
+            "brepro": "/Brepro" in project_text and "PDBALTPATH" in project_text,
+            "pathmap": "/experimental:deterministic" in project_text and "/pathmap:" in project_text}
 
 
-def check_toolchain(facts, pins, what):
-    """Problems (text) when a build tree's facts differ from the pins."""
+def check_toolchain(facts, pins, what, pathmap=False):
+    """Problems (text) when a build tree's facts differ from the pins (and, with pathmap, when the project
+    lacks CORE_FLAGS)."""
     problems = []
     if facts["generator"] != pins["GENERATOR"]:
         problems.append("%s: generator %r, pinned %r" % (what, facts["generator"], pins["GENERATOR"]))
@@ -188,6 +193,8 @@ def check_toolchain(facts, pins, what):
         problems.append("%s: Windows SDK %s, pinned %s" % (what, facts["windows_sdk"], pins["WINDOWS_SDK"]))
     if not facts["brepro"]:
         problems.append("%s: the project was not built with /Brepro and /PDBALTPATH" % what)
+    if pathmap and not facts.get("pathmap"):
+        problems.append("%s: the project was not built with /experimental:deterministic and /pathmap" % what)
     return problems
 
 
@@ -444,7 +451,7 @@ def build(root, out, image=None, source_zip=None, allow_dirty=False, environ=Non
     problems = []
     hook = build_tree_facts(os.path.join(out, "build", "hook"), "shvi_core.vcxproj")
     plugin = build_tree_facts(os.path.join(out, "build", "plugin"), "benchmark_flyover.vcxproj")
-    problems += check_toolchain(hook, pins, "hook build")
+    problems += check_toolchain(hook, pins, "hook build", pathmap=True)
     problems += check_toolchain(plugin, pins, "plugin build")
 
     files = pack_files(root, os.path.join(out, "pack"))
@@ -480,7 +487,7 @@ def build(root, out, image=None, source_zip=None, allow_dirty=False, environ=Non
 
     toolchain = {"runner_image": image or runner_image(pins, environ), "vc_component": pins["VC_COMPONENT"],
                  "vcvars_ver": pins["VCVARS_VER"], "cl_version": hook["cl_version"], "generator": pins["GENERATOR"],
-                 "flags": list(FLAGS)}
+                 "flags": list(FLAGS), "core_flags": list(CORE_FLAGS)}
     manifest = make_manifest(root, files, natives_summary, toolchain,
                              {"name": source_zip_name(), "sha256": sha256_bytes(source)})
     text = manifest_bytes(manifest)

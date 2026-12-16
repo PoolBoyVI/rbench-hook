@@ -149,6 +149,8 @@ class Scripts(unittest.TestCase):
         cmake = text_of("tools/reproducible.cmake")
         self.assertIn("add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/Brepro>)", cmake)
         self.assertIn("add_link_options(/Brepro /PDBALTPATH:%_PDB%)", cmake)
+        self.assertIn("$<$<COMPILE_LANGUAGE:C,CXX>:/experimental:deterministic>", cmake)
+        self.assertIn("/pathmap:${_hookpack_src}=\\\\rbench-hook\\\\src>", cmake)
 
     def test_no_patch_in_hook_pack_1(self):
         self.assertEqual(sorted(os.listdir(os.path.join(ROOT, "patches"))), ["README.md"])

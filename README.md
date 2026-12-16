@@ -43,14 +43,16 @@ run's `shvi\` folder; rbench's own `xinput1_4.dll` proxy loads the core and call
  "toolchain": {"runner_image": "windows-2022 <image version>",
                "vc_component": "Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64",
                "vcvars_ver": "14.44", "cl_version": "19.44.35230", "generator": "Visual Studio 17 2022",
-               "flags": ["/Brepro", "/PDBALTPATH:%_PDB%"]},
+               "flags": ["/Brepro", "/PDBALTPATH:%_PDB%"],
+               "core_flags": ["/experimental:deterministic", "/pathmap:<repository>\\src=\\rbench-hook\\src"]},
  "files": {"<path in the zip>": {"sha256": "<64 hex>", "bytes": 0}},
  "source_zip": {"name": "hook-pack-1-source.zip", "sha256": "<64 hex>"}}
 ```
 
 `files` lists every file of the pack zip except `hook-pack.json` itself (the licence texts and
 `NOTICE.md` included). `toolchain.cl_version` is the compiler version CMake recorded for the build,
-not a claim. A local build says `"runner_image": "local build (not windows-2022)"`.
+not a claim. `flags` are used by both builds, `core_flags` by the core build only (see Reproducibility).
+A local build says `"runner_image": "local build (not windows-2022)"`.
 
 ## Layout
 
@@ -108,10 +110,16 @@ to the publishability check of `tests\test_repository.py`.
 
 - Both builds add `/Brepro` (no time stamps; the PDB id is a hash of the content) and
   `/PDBALTPATH:%_PDB%` (the image names its PDB without a folder) to upstream's own flags:
-  `tools\reproducible.cmake` for the core, `src\virage-plugin\CMakeLists.txt` for the plugin. The
-  sources contain no `__FILE__`, `__DATE__` or `__TIME__`. So the same compiler and SDK give the
-  same bytes in any folder; CI builds every commit twice in two folders and compares
-  (`make_manifest.py compare`).
+  `tools\reproducible.cmake` for the core, `src\virage-plugin\CMakeLists.txt` for the plugin.
+- MSVC names every anonymous namespace `?A0x<hash>` with a hash of the source file's absolute
+  path, and the core's RTTI carries such names into `shvi_core.dll`. So the core build
+  also uses `/experimental:deterministic` with `/pathmap:<repository>\src=\rbench-hook\src`, which
+  hash the mapped path instead: the folder of the checkout and its line endings no longer change the
+  DLL. (Only `src\` is mapped: the option also maps the compiler's own PDB output path, which must
+  stay real.) The plugin has
+  no such names in its image and keeps the recipe of its known hash. The sources use no `__DATE__`
+  or `__TIME__`. So the same compiler and SDK give the same bytes in any folder; CI builds every
+  commit twice in two folders and compares (`make_manifest.py compare`).
 - CMake escapes the `%` of `%_PDB%` once more for MSBuild, so the CodeView record names the PDB
   `%%%shvi_core.pdb%%%` and `%%%benchmark_flyover.pdb%%%`: no path, harmless, and kept because the
   known plugin hash was built that way.
