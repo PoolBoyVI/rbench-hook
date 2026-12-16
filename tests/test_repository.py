@@ -136,6 +136,7 @@ class Scripts(unittest.TestCase):
             self.assertIn('-G "%HOOKPACK_GENERATOR%" -A x64', text)
             self.assertIn("-DCMAKE_SYSTEM_VERSION=%HOOKPACK_WINDOWS_SDK%", text)
             self.assertIn('if exist "%ROOT%\\patches\\*.patch" goto patches', text)
+            self.assertIn("/nodeReuse:false", text)  # no MSBuild node outlives the build
         self.assertIn("-DFETCHCONTENT_FULLY_DISCONNECTED=ON", hook)
         for name in ("MINHOOK", "IMGUI", "ZYCORE", "ZYDIS"):
             self.assertIn("-DFETCHCONTENT_SOURCE_DIR_%s=" % name, hook)
@@ -146,6 +147,7 @@ class Scripts(unittest.TestCase):
         self.assertIn("vswhere.exe", env)
         self.assertIn("-vcvars_ver=%HOOKPACK_VCVARS_VER%", env)
         self.assertIn('findstr /c:" %HOOKPACK_CL_VERSION% "', env)
+        self.assertIn('set "MSBUILDDISABLENODEREUSE=1"', env)
         cmake = text_of("tools/reproducible.cmake")
         self.assertIn("add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/Brepro>)", cmake)
         self.assertIn("add_link_options(/Brepro /PDBALTPATH:%_PDB%)", cmake)

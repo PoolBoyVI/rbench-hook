@@ -8,6 +8,7 @@ rem   2. finds Visual Studio 2022 with vswhere (no fixed install path);
 rem   3. calls vcvarsall x64 <sdk> -vcvars_ver=<VCVARS_VER>;
 rem   4. prints the cl banner and fails when cl is not CL_VERSION;
 rem   5. sets HOOKPACK_CMAKE (the CMake that comes with Visual Studio, else the one on PATH).
+rem Also sets MSBUILDDISABLENODEREUSE=1, so no MSBuild node stays behind after a build.
 rem Call it with "call"; it changes the caller's environment. Exit code 0 when the toolchain
 rem is the pinned one, 1 otherwise.
 
@@ -27,6 +28,8 @@ for /f "usebackq delims=" %%P in (`"%HOOKPACK_VSWHERE%" -latest -products * -ver
 if not defined HOOKPACK_VS goto no_vs
 if not exist "%HOOKPACK_VS%\VC\Auxiliary\Build\vcvarsall.bat" goto no_vs
 
+rem No MSBuild worker node may outlive a build (CMake's compiler checks run MSBuild too).
+set "MSBUILDDISABLENODEREUSE=1"
 rem vcvarsall looks for vswhere on PATH as well.
 set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
 call "%HOOKPACK_VS%\VC\Auxiliary\Build\vcvarsall.bat" x64 %HOOKPACK_WINDOWS_SDK% -vcvars_ver=%HOOKPACK_VCVARS_VER% >nul

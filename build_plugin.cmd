@@ -37,7 +37,7 @@ echo build_plugin: configure in %BUILD%
 if errorlevel 1 goto configure_failed
 
 echo build_plugin: build benchmark_flyover (Release)
-"%HOOKPACK_CMAKE%" --build "%BUILD%" --config Release --target benchmark_flyover -- /nologo /verbosity:minimal > "%OUT%\build\plugin-build.log" 2>&1
+"%HOOKPACK_CMAKE%" --build "%BUILD%" --config Release --target benchmark_flyover -- /nologo /verbosity:minimal /nodeReuse:false > "%OUT%\build\plugin-build.log" 2>&1
 if errorlevel 1 goto build_failed
 if not exist "%BUILD%\shvi\plugins\benchmark_flyover.asi" goto build_failed
 

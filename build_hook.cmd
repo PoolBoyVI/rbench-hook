@@ -7,7 +7,8 @@ rem
 rem Builds shvi_core.dll from the unmodified ScriptHook VI snapshot (src\scripthook-vi) and the
 rem pinned dependencies (src\deps), offline: FetchContent never reaches the network.
 rem   toolchain   the pins of toolchain.env (tools\msvc_env.cmd fails on any other cl)
-rem   flags       upstream's own, plus /Brepro and /PDBALTPATH:%%_PDB%% (tools\reproducible.cmake)
+rem   flags       upstream's own, plus /Brepro, /PDBALTPATH:%%_PDB%%, /experimental:deterministic
+rem               and /pathmap for src\ (tools\reproducible.cmake)
 rem   build tree  <out>\build\hook       (deleted first, so every build is a clean one)
 rem   output      <out>\pack\shvi_core.dll
 rem <out> defaults to the folder "out" next to this script. Works from any current directory.
@@ -45,7 +46,7 @@ echo build_hook: configure (offline) in %BUILD%
 if errorlevel 1 goto configure_failed
 
 echo build_hook: build shvi_core (Release)
-"%HOOKPACK_CMAKE%" --build "%BUILD%" --config Release --parallel 4 --target shvi_core -- /nologo /verbosity:minimal > "%OUT%\build\hook-build.log" 2>&1
+"%HOOKPACK_CMAKE%" --build "%BUILD%" --config Release --parallel 4 --target shvi_core -- /nologo /verbosity:minimal /nodeReuse:false > "%OUT%\build\hook-build.log" 2>&1
 if errorlevel 1 goto build_failed
 if not exist "%BUILD%\Release\shvi_core.dll" goto build_failed
 
