@@ -135,7 +135,9 @@ to the publishability check of `tests\test_repository.py`.
 - `.gitattributes` turns off line-ending conversion for this repository's own files. The upstream
   snapshots keep their own `.gitattributes` (git applies them inside their folders), so a checkout
   may give their text files CRLF line ends; the blobs are upstream's, and the binaries do not
-  depend on the line ends (a build from the LF source zip gives the same hashes).
+  depend on the line ends (a build from the LF source zip gives the same hashes). The tests compare
+  some of those files byte for byte, so on Windows clone with
+  `git -c core.autocrlf=false -c core.eol=lf clone <url>` (CI sets both before its checkouts).
 
 ## Checking a pack
 
