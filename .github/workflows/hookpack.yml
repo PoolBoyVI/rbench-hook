@@ -3,7 +3,9 @@
 #
 # Builds the hook pack with the pinned MSVC toolset of toolchain.env, offline, twice in two folders,
 # and fails unless both builds are identical. A tag hook-pack-<n> also makes a draft release with
-# hook-pack-<n>.zip, hook-pack-<n>-source.zip, SHA256SUMS.txt and hook-pack.json.
+# hook-pack-<n>.zip, hook-pack-<n>-source.zip, SHA256SUMS.txt and hook-pack.json. So does a manual run on main
+# with "draft_release" ticked: its draft names the tag hook-pack-<n> at the built commit, and GitHub creates
+# that tag only when a maintainer publishes the draft.
 # Every action is pinned by commit; the token is read-only except in the release job.
 name: hook pack
 
@@ -13,6 +15,11 @@ on:
     tags: ["hook-pack-*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      draft_release:
+        description: "Also make a draft release of this build (main only)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -174,7 +181,9 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    if: startsWith(github.ref, 'refs/tags/hook-pack-')
+    if: >-
+      startsWith(github.ref, 'refs/tags/hook-pack-') ||
+      (github.event_name == 'workflow_dispatch' && inputs.draft_release && github.ref == 'refs/heads/main')
     needs: [tests, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -191,10 +200,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          if [ "$REF_TYPE" = tag ]; then
+            # The build job checked that the tag is the pack's number.
+            TAG="$REF_NAME"
+            where=(--verify-tag)
+          else
+            # A manual run: the number is the built pack's, and the draft's tag is made at this commit on publishing.
+            TAG=""
+            for file in dist/hook-pack-*.zip; do
+              case "$file" in
+                *-source.zip) ;;
+                *) TAG="$(basename "$file" .zip)" ;;
+              esac
+            done
+            [ -n "$TAG" ] || { echo "no hook-pack-<n>.zip in the build's output"; exit 1; }
+            where=(--target "$SHA")
+          fi
           number="${TAG#hook-pack-}"
           {
             echo "Hook pack ${number}: ScriptHook VI bfb9a3e3 (unmodified), VIrage benchmark_flyover 53730c25, native table 1794606036."
@@ -206,5 +233,5 @@ jobs:
             cat dist/SHA256SUMS.txt
             echo '```'
           } > notes.md
-          gh release create "$TAG" --draft --verify-tag --title "Hook pack ${number}" --notes-file notes.md \
+          gh release create "$TAG" --draft "${where[@]}" --title "Hook pack ${number}" --notes-file notes.md \
             "dist/hook-pack-${number}.zip" "dist/hook-pack-${number}-source.zip" dist/SHA256SUMS.txt dist/hook-pack.json

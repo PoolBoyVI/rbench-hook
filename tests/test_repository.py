@@ -187,6 +187,15 @@ class Workflow(unittest.TestCase):
         self.assertIn("--draft", release)
         self.assertNotIn("contents: write", self.text[:self.text.index("\n  release:")])
 
+    def test_a_release_only_from_a_tag_or_a_manual_run_on_main(self):
+        release = self.text[self.text.index("\n  release:"):]
+        self.assertIn("startsWith(github.ref, 'refs/tags/hook-pack-') ||", release)
+        self.assertIn("(github.event_name == 'workflow_dispatch' && inputs.draft_release && "
+                      "github.ref == 'refs/heads/main')", release)
+        self.assertRegex(self.text, r"(?m)^      draft_release:\n(?:        .*\n)*        default: false$")
+        self.assertIn('where=(--verify-tag)', release)
+        self.assertIn('where=(--target "$SHA")', release)
+
     def test_build_job_pins_the_toolset_and_builds_twice(self):
         build = self.text[self.text.index("\n  build:"):self.text.index("\n  release:")]
         self.assertIn("runs-on: windows-2022", build)

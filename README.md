@@ -161,7 +161,9 @@ and lists unlisted or missing files. Check the zips themselves against `SHA256SU
 
 A tag `hook-pack-<n>` (it must match `HOOK_PACK_VERSION` in `tools/make_manifest.py`) also creates a
 **draft** release with the four assets; a maintainer reads the build log (two identical builds,
-toolchain check, cross-check) and publishes it. The hashes of that first green build are the pins:
+toolchain check, cross-check) and publishes it. A manual run of the workflow on `main` with
+`draft_release` ticked makes the same draft without a tag: GitHub creates the tag `hook-pack-<n>` at
+the built commit when the draft is published. The hashes of that first green build are the pins:
 rbench's `packaging/pins.json` takes `hook_pack` (zip SHA-256, `files`, `toolchain`) from the
 released `hook-pack.json`, and a later build of the same tag must give the same hashes.
 
