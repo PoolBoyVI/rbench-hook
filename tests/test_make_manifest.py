@@ -16,6 +16,7 @@ import tempfile
 import unittest
 import zipfile
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -303,19 +304,19 @@ class Build(unittest.TestCase):
             "core_flags": ["/experimental:deterministic", "/pathmap:<repository>\\src=\\rbench-hook\\src"]})
         self.assertEqual(sorted(manifest["files"]), ["LICENSES/Example-MIT.txt", "NOTICE.md", mm.NATIVES, mm.PLUGIN, mm.CORE])
         with open(self.source, "rb") as handle:
-            self.assertEqual(manifest["source_zip"], {"name": "hook-pack-1-source.zip",
+            self.assertEqual(manifest["source_zip"], {"name": "hook-pack-2-source.zip",
                                                       "sha256": hashlib.sha256(handle.read()).hexdigest()})
         with open(os.path.join(self.out, "hook-pack.json"), "rb") as handle:
             text = handle.read()
         self.assertEqual(json.loads(text), manifest)
-        with open(os.path.join(self.out, "hook-pack-1.zip"), "rb") as handle:
+        with open(os.path.join(self.out, "hook-pack-2.zip"), "rb") as handle:
             pack = handle.read()
         self.assertEqual(mm.verify_zip(pack, manifest), [])
         with open(os.path.join(self.out, "SHA256SUMS.txt"), encoding="ascii") as handle:
             sums = handle.read().splitlines()
         self.assertEqual([line.split("  ")[1] for line in sums],
-                         ["hook-pack-1-source.zip", "hook-pack-1.zip", "hook-pack.json"])
-        self.assertIn("%s  hook-pack-1.zip" % hashlib.sha256(pack).hexdigest(), sums)
+                         ["hook-pack-2-source.zip", "hook-pack-2.zip", "hook-pack.json"])
+        self.assertIn("%s  hook-pack-2.zip" % hashlib.sha256(pack).hexdigest(), sums)
         # the pack folder mirrors the zip
         listed = sorted(os.path.relpath(os.path.join(folder, name), os.path.join(self.out, "pack")).replace(os.sep, "/")
                         for folder, _, names in os.walk(os.path.join(self.out, "pack")) for name in names)
@@ -332,15 +333,15 @@ class Build(unittest.TestCase):
         mm.build(root_b, out_b, source_zip=self.source, environ=QUIET_ENV)
         differences = mm.compare(self.out, out_b)
         self.assertTrue(any(line.startswith("file shvi_core.dll") for line in differences))
-        self.assertTrue(any(line.startswith("hook-pack-1.zip") for line in differences))
+        self.assertTrue(any(line.startswith("hook-pack-2.zip") for line in differences))
 
     def test_rebuild_gives_identical_bytes_and_removes_stale_pack_files(self):
         self.build()
-        with open(os.path.join(self.out, "hook-pack-1.zip"), "rb") as handle:
+        with open(os.path.join(self.out, "hook-pack-2.zip"), "rb") as handle:
             first = handle.read()
         write(os.path.join(self.out, "pack", "stale.pdb"), b"left over")
         self.build()
-        with open(os.path.join(self.out, "hook-pack-1.zip"), "rb") as handle:
+        with open(os.path.join(self.out, "hook-pack-2.zip"), "rb") as handle:
             self.assertEqual(handle.read(), first)
         self.assertFalse(os.path.exists(os.path.join(self.out, "pack", "stale.pdb")))
 
@@ -363,8 +364,10 @@ class Build(unittest.TestCase):
 
     def test_cross_check_with_the_known_compiler(self):
         root, out = make_fake_repo(os.path.join(self.tmp.name, "known"), cl="19.44.35230")
-        with self.assertRaisesRegex(mm.PackError, "with cl 19.44.35230 it must be e6de9d49"):
-            mm.build(root, out, source_zip=self.source, environ=QUIET_ENV)
+        known = {"19.44.35230": {mm.PLUGIN: ("0123abcd", 1)}}
+        with mock.patch.object(mm, "CROSS_CHECK", known):
+            with self.assertRaisesRegex(mm.PackError, "with cl 19.44.35230 it must be 0123abcd, 1 bytes"):
+                mm.build(root, out, source_zip=self.source, environ=QUIET_ENV)
 
     def test_missing_built_file_named(self):
         os.remove(os.path.join(self.out, "pack", "shvi_core.dll"))
@@ -377,12 +380,12 @@ class Build(unittest.TestCase):
             code = mm.main(["build", "--root", self.root, "--out", self.out, "--source-zip", self.source,
                             "--runner-image", "image-x"])
         self.assertEqual(code, 0, stderr.getvalue())
-        self.assertIn("hook-pack-1.zip", stdout.getvalue())
+        self.assertIn("hook-pack-2.zip", stdout.getvalue())
         with open(os.path.join(self.out, "hook-pack.json"), encoding="ascii") as handle:
             self.assertEqual(json.load(handle)["toolchain"]["runner_image"], "image-x")
         with redirect_stdout(stdout), redirect_stderr(stderr):
             self.assertEqual(mm.main(["compare", self.out, self.out]), 0)
-            self.assertEqual(mm.main(["verify", os.path.join(self.out, "hook-pack-1.zip"),
+            self.assertEqual(mm.main(["verify", os.path.join(self.out, "hook-pack-2.zip"),
                                       "--manifest", os.path.join(self.out, "hook-pack.json")]), 0)
             self.assertEqual(mm.main(["compare", self.out, os.path.join(self.tmp.name, "none")]), 1)
         version = io.StringIO()
@@ -413,10 +416,10 @@ class SourceZip(unittest.TestCase):
         self.assertEqual(data, mm.source_zip_bytes(self.repo)[0])
         self.assertEqual(commit, git(self.repo, "rev-parse", "HEAD").decode("ascii").strip())
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            self.assertEqual(archive.namelist(), ["hook-pack-1-source/.gitattributes", "hook-pack-1-source/a.txt",
-                                                  "hook-pack-1-source/tools/run.sh"])
-            self.assertEqual(archive.read("hook-pack-1-source/a.txt"), b"line one\r\nline two\n")
-            self.assertEqual(archive.getinfo("hook-pack-1-source/tools/run.sh").external_attr >> 16, 0o100755)
+            self.assertEqual(archive.namelist(), ["hook-pack-2-source/.gitattributes", "hook-pack-2-source/a.txt",
+                                                  "hook-pack-2-source/tools/run.sh"])
+            self.assertEqual(archive.read("hook-pack-2-source/a.txt"), b"line one\r\nline two\n")
+            self.assertEqual(archive.getinfo("hook-pack-2-source/tools/run.sh").external_attr >> 16, 0o100755)
             self.assertEqual(archive.comment, ("rbench-hook " + commit).encode("ascii"))
 
     def test_uncommitted_changes_are_listed(self):
@@ -434,7 +437,7 @@ class SourceZip(unittest.TestCase):
         with self.assertRaisesRegex(mm.PackError, "the working tree has changes"):
             mm.build(root, out, environ=QUIET_ENV)
         manifest = mm.build(root, out, allow_dirty=True, environ=QUIET_ENV)
-        with open(os.path.join(out, "hook-pack-1-source.zip"), "rb") as handle:
+        with open(os.path.join(out, "hook-pack-2-source.zip"), "rb") as handle:
             self.assertEqual(manifest["source_zip"]["sha256"], hashlib.sha256(handle.read()).hexdigest())
 
 

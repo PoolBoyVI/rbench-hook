@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+The flight camera turns without marking a cut
+
+The last argument of SET_CAM_ROT tells the game that the new rotation is a cut. The plugin passed true in every
+frame of a flight, so the game gave up its temporal history of the lighting whenever the camera turned fast
+enough: indirect light showed as grain and moving patches indoors. SET_CAM_COORD, just below, already passes
+false. VIrage made the same change in its own flight code (VIrage-bench/VIrage#79 and #80), after it had replaced
+this plugin.
+
+--- a/src/virage-plugin/benchmark_flyover.cpp
++++ b/src/virage-plugin/benchmark_flyover.cpp
+@@ -106,7 +106,7 @@
+     // Why there is no camera: the setup event the flight records.
+     const char* reason() const { return reason_; }
+     void turn(float heading, float look_pitch = pitch) const {
+-        N::CAM::SET_CAM_ROT(cam_, {look_pitch, 0, heading, 0}, 2, true);
++        N::CAM::SET_CAM_ROT(cam_, {look_pitch, 0, heading, 0}, 2, false);
+     }
+     void place(N::Vec3 position, float heading, float look_pitch = pitch) const {
+         N::CAM::SET_CAM_COORD(cam_, position, false);

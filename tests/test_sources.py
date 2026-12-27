@@ -83,7 +83,7 @@ class PluginSources(unittest.TestCase):
         self.assertIn('include("${CMAKE_CURRENT_LIST_DIR}/../scripthook-vi/sdk/cmake/ShviMod.cmake")', text)
         self.assertIn("add_compile_options(/Brepro)", text)
         self.assertIn("add_link_options(/Brepro /PDBALTPATH:%_PDB%)", text)
-        self.assertIn("shvi_add_mod(benchmark_flyover SOURCES benchmark_flyover.cpp NO_INSTALL)", text)
+        self.assertIn('shvi_add_mod(benchmark_flyover SOURCES "${PLUGIN_SOURCES}/benchmark_flyover.cpp" NO_INSTALL)', text)
 
 
 class SnapshotContents(unittest.TestCase):

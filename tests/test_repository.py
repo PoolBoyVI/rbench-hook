@@ -20,7 +20,7 @@ THIRD_PARTY_FILES = tuple("src/virage-plugin/" + name for name in mm.PLUGIN_SOUR
 SPDX = "SPDX-License-Identifier: GPL-3.0-or-later"
 # Every 64-hex value in an own file, and why it is there.
 ALLOWED_SHA256 = {
-    "e6de9d4944b2dc2e2963880f2e5518b834c9a7c07fc1ec9eb424a8f7a04c33f9": "plugin cross-check hash with cl 19.44.35230",
+    "41a31f05d806417d13a30517d28f5de2be793663e48b36428e459bed3ada4669": "plugin cross-check hash with cl 19.44.35230 (hook pack 2)",
     "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986": "SHA-256 of the FSF's GPL-3.0 text",
     "b1895b09fc39b1d81edccec579a0bdcc4c33bbd906b65d4089232ad80614f5c2": "SHA-256 of the native table made from src/",
 }
@@ -135,7 +135,6 @@ class Scripts(unittest.TestCase):
             self.assertIn('call "%ROOT%\\tools\\msvc_env.cmd"', text)
             self.assertIn('-G "%HOOKPACK_GENERATOR%" -A x64', text)
             self.assertIn("-DCMAKE_SYSTEM_VERSION=%HOOKPACK_WINDOWS_SDK%", text)
-            self.assertIn('if exist "%ROOT%\\patches\\*.patch" goto patches', text)
             self.assertIn("/nodeReuse:false", text)  # no MSBuild node outlives the build
         self.assertIn("-DFETCHCONTENT_FULLY_DISCONNECTED=ON", hook)
         for name in ("MINHOOK", "IMGUI", "ZYCORE", "ZYDIS"):
@@ -143,6 +142,8 @@ class Scripts(unittest.TestCase):
         self.assertIn('-DCMAKE_PROJECT_INCLUDE="%ROOT:\\=/%/tools/reproducible.cmake"', hook)
         self.assertIn("--target shvi_core", hook)
         self.assertIn("--target benchmark_flyover", plugin)
+        self.assertIn('python -I "%ROOT%\\tools\\patch_plugin.py" "%PATCHED%"', plugin)
+        self.assertIn('-DPLUGIN_SOURCES="%PATCHED:\\=/%"', plugin)
         env = text_of("tools/msvc_env.cmd")
         self.assertIn("vswhere.exe", env)
         self.assertIn("-vcvars_ver=%HOOKPACK_VCVARS_VER%", env)
@@ -154,8 +155,11 @@ class Scripts(unittest.TestCase):
         self.assertIn("$<$<COMPILE_LANGUAGE:C,CXX>:/experimental:deterministic>", cmake)
         self.assertIn("/pathmap:${_hookpack_src}=\\\\rbench-hook\\\\src>", cmake)
 
-    def test_no_patch_in_hook_pack_1(self):
-        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, "patches"))), ["README.md"])
+    def test_every_patch_is_described(self):
+        names = sorted(os.listdir(os.path.join(ROOT, "patches")))
+        self.assertEqual(names, ["0001-turn-the-flight-camera-without-a-cut.patch", "README.md"])
+        for name in names[:-1]:
+            self.assertIn("`%s`" % name, text_of("patches/README.md"))
 
     def test_line_endings_are_not_converted(self):
         self.assertIn("* -text", text_of(".gitattributes").splitlines())
@@ -166,7 +170,7 @@ class Scripts(unittest.TestCase):
         self.assertIn(".VC.%s." % pins["VCVARS_VER"], pins["VC_COMPONENT"])
         self.assertTrue(pins["CL_VERSION"].startswith("19.44."))
         self.assertTrue(pins["SDK_COMPONENT"].endswith("." + pins["WINDOWS_SDK"].split(".")[2]))
-        self.assertEqual(mm.HOOK_PACK_VERSION, 1)
+        self.assertEqual(mm.HOOK_PACK_VERSION, 2)
 
 
 class Workflow(unittest.TestCase):

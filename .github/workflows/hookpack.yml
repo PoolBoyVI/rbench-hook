@@ -224,7 +224,7 @@ jobs:
           fi
           number="${TAG#hook-pack-}"
           {
-            echo "Hook pack ${number}: ScriptHook VI bfb9a3e3 (unmodified), VIrage benchmark_flyover 53730c25, native table 1794606036."
+            echo "Hook pack ${number}: ScriptHook VI bfb9a3e3 (unmodified), VIrage benchmark_flyover 53730c25 (with patches/), native table 1794606036."
             echo
             echo "Built by ${RUN_URL} with the pinned toolset of toolchain.env, twice in two folders with identical results."
             echo "The corresponding source is hook-pack-${number}-source.zip. Check the assets against SHA256SUMS.txt:"
