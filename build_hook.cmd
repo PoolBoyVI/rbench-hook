@@ -22,8 +22,7 @@ if not "%~1"=="" set "OUT=%~f1"
 set "BUILD=%OUT%\build\hook"
 set "PACK=%OUT%\pack"
 
-rem Hook pack 1 builds the snapshots unmodified; a patch needs build support added with it.
-if exist "%ROOT%\patches\*.patch" goto patches
+rem The core is built unmodified: tools\patch_plugin.py refuses a patch of anything but the plugin.
 
 call "%ROOT%\tools\msvc_env.cmd"
 if errorlevel 1 exit /b 1
@@ -55,9 +54,6 @@ if errorlevel 1 goto failed
 echo build_hook: %PACK%\shvi_core.dll
 exit /b 0
 
-:patches
-echo build_hook: patches\ holds .patch files, but this build applies none; hook pack 1 is unmodified upstream source 1>&2
-exit /b 1
 :configure_failed
 echo build_hook: configure failed, see %OUT%\build\hook-configure.log 1>&2
 exit /b 1

@@ -24,7 +24,7 @@ Inside `hook-pack-<n>.zip`:
 | File | Built from |
 |---|---|
 | `shvi_core.dll` | ScriptHook VI `bfb9a3e3` (ABI 1.10), unmodified, with MinHook `c3fcafdc` and Dear ImGui `c1aaac65` |
-| `plugins/benchmark_flyover.asi` | VIrage's `benchmark_flyover` plugin at `53730c25`, unmodified (it writes its output into `BENCHMARK_RUN_DIR`) |
+| `plugins/benchmark_flyover.asi` | VIrage's `benchmark_flyover` plugin at `53730c25` with the patches of `patches/` (it writes its output into `BENCHMARK_RUN_DIR`) |
 | `natives/1794606036.json` | ScriptHook VI's crossmap plus the NativeDB entries named in `native_names.txt`: 81 entries, including all 39 natives the plugin calls |
 | `hook-pack.json` | the manifest (below) |
 | `NOTICE.md`, `LICENSES/` | the notices and licence texts of every part |
@@ -35,7 +35,7 @@ run's `shvi\` folder; rbench's own `xinput1_4.dll` proxy loads the core and call
 ### `hook-pack.json` (schema `rbench-hookpack-1`)
 
 ```json
-{"schema": "rbench-hookpack-1", "version": 1,
+{"schema": "rbench-hookpack-1", "version": 2,
  "shvi": {"commit": "<40 hex>", "abi": "1.10", "source": "fork snapshot",
           "deps": {"minhook": "<40 hex>", "imgui": "<40 hex>", "zycore": "<40 hex>", "zydis": "<40 hex>"}},
  "plugin": {"project": "VIrage", "commit": "<40 hex>", "file": "plugins/benchmark_flyover.asi"},
@@ -46,7 +46,7 @@ run's `shvi\` folder; rbench's own `xinput1_4.dll` proxy loads the core and call
                "flags": ["/Brepro", "/PDBALTPATH:%_PDB%"],
                "core_flags": ["/experimental:deterministic", "/pathmap:<repository>\\src=\\rbench-hook\\src"]},
  "files": {"<path in the zip>": {"sha256": "<64 hex>", "bytes": 0}},
- "source_zip": {"name": "hook-pack-1-source.zip", "sha256": "<64 hex>"}}
+ "source_zip": {"name": "hook-pack-2-source.zip", "sha256": "<64 hex>"}}
 ```
 
 `files` lists every file of the pack zip except `hook-pack.json` itself (the licence texts and
@@ -61,10 +61,11 @@ A local build says `"runner_image": "local build (not windows-2022)"`.
 | `src/scripthook-vi/` | ScriptHook VI at `bfb9a3e3`, every file byte for byte (git tree equal to upstream's) |
 | `src/deps/{minhook,imgui,zycore,zydis}/` | the four dependencies at the commits ScriptHook VI's `CMakeLists.txt` pins (Zydis without its Zycore gitlink) |
 | `src/virage-plugin/` | VIrage's three plugin source files and its `LICENSE` at `53730c25`, and `CMakeLists.txt`, the plugin-only project that uses the SDK's `sdk/cmake/ShviMod.cmake` |
-| `patches/` | empty: hook pack 1 changes nothing upstream |
+| `patches/` | the changes to VIrage's plugin sources, one `.patch` file each: hook pack 2 has one (the camera turns without marking a cut) |
 | `native_names.txt` | the natives the table adds to the crossmap (VIrage's list) |
 | `toolchain.env` | the pinned toolchain |
 | `build_hook.cmd`, `build_plugin.cmd` | build the core and the plugin |
+| `tools/patch_plugin.py` | makes the patched plugin sources that `build_plugin.cmd` compiles |
 | `tools/make_natives.py`, `tools/make_manifest.py` | make the native table; make, compare and verify the pack |
 | `tools/msvc_env.cmd`, `tools/reproducible.cmake` | toolchain selection and the reproducibility flags |
 | `tests/` | standard-library tests of the tools and of the repository |
@@ -90,7 +91,7 @@ python -I tools\make_manifest.py build
 Each script takes the repository from its own location. The two `.cmd` scripts take an optional
 output folder (default `out\` in the repository) and delete their CMake build tree first; pass the
 same folder to the Python tools with `--out`. The results are `out\hook-pack.json`,
-`out\hook-pack-1.zip`, `out\hook-pack-1-source.zip`, `out\SHA256SUMS.txt` and the unpacked pack in
+`out\hook-pack-2.zip`, `out\hook-pack-2-source.zip`, `out\SHA256SUMS.txt` and the unpacked pack in
 `out\pack\`. Nothing is downloaded: FetchContent is switched off and pointed at `src\deps\`.
 
 `tools\msvc_env.cmd` finds Visual Studio with `vswhere`, runs `vcvarsall x64 10.0.26100.0
@@ -125,8 +126,8 @@ to the publishability check of `tests\test_repository.py`.
   known plugin hash was built that way.
 - Builds by another compiler differ (even by a different patch of the same MSVC), so the pins are
   the hashes of the first green CI build with the pinned toolset, not anyone else's build. One
-  cross-check is known: with `cl` 19.44.35230 the plugin is 300,544 bytes with SHA-256
-  `e6de9d4944b2dc2e2963880f2e5518b834c9a7c07fc1ec9eb424a8f7a04c33f9`, and `make_manifest.py build`
+  cross-check is known: with `cl` 19.44.35230 the patched plugin of hook pack 2 is 300,544 bytes with SHA-256
+  `41a31f05d806417d13a30517d28f5de2be793663e48b36428e459bed3ada4669`, and `make_manifest.py build`
   refuses any other plugin from that compiler.
 - The pack zip is stored (not compressed), with fixed dates, sorted names and fixed attributes, so
   its bytes depend only on its files. The source zip is deflated with Python's zlib: rebuilt with
@@ -142,7 +143,7 @@ to the publishability check of `tests\test_repository.py`.
 ## Checking a pack
 
 ```
-python -I tools\make_manifest.py verify hook-pack-1.zip --manifest hook-pack.json
+python -I tools\make_manifest.py verify hook-pack-2.zip --manifest hook-pack.json
 ```
 
 checks every file of the zip against its `hook-pack.json` (and that this equals the release's),

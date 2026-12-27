@@ -42,7 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_natives  # noqa: E402  (this folder; -I leaves the script folder off sys.path)
 
 SCHEMA = "rbench-hookpack-1"
-HOOK_PACK_VERSION = 1
+HOOK_PACK_VERSION = 2
 CORE = "shvi_core.dll"
 PLUGIN = "plugins/benchmark_flyover.asi"
 NATIVES = make_natives.TABLE_NAME
@@ -88,7 +88,7 @@ PLUGIN_SOURCE = {
 # Builds of the same source by the same compiler are byte-identical in any folder; a hash seen
 # before with a given cl is a cross-check (the pins are the hashes of the first green CI build).
 CROSS_CHECK = {
-    "19.44.35230": {PLUGIN: ("e6de9d4944b2dc2e2963880f2e5518b834c9a7c07fc1ec9eb424a8f7a04c33f9", 300544)},
+    "19.44.35230": {PLUGIN: ("41a31f05d806417d13a30517d28f5de2be793663e48b36428e459bed3ada4669", 300544)},
 }
 EXPORTS = {CORE: ("shvi_core_start", "shvi_get_api"), PLUGIN: ("shvi_plugin_load",)}
 ALLOWED_DRIVE_PATHS = ("c:\\windows\\",)

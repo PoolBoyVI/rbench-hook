@@ -19,7 +19,7 @@ game data; you need your own copy of the game.
 | File in the pack | Made from | Licence |
 |---|---|---|
 | `shvi_core.dll` | ScriptHook VI at `bfb9a3e3b48bc6299fcce8296d1768f9ef941de9` (ABI 1.10), **unmodified**, built with MinHook and Dear ImGui (statically linked) | GPL-3.0-or-later; MinHook BSD-2-Clause; Dear ImGui MIT |
-| `plugins/benchmark_flyover.asi` | VIrage's `benchmark_flyover` plugin at `53730c25f7a895fe4cdf76bc2b76a7814ff3f3a5`, **unmodified**, built against the ScriptHook VI SDK headers above | MIT (VIrage); SDK headers GPL-3.0-or-later |
+| `plugins/benchmark_flyover.asi` | VIrage's `benchmark_flyover` plugin at `53730c25f7a895fe4cdf76bc2b76a7814ff3f3a5`, **modified** (the patches of `patches/`: its camera turns without marking a cut), built against the ScriptHook VI SDK headers above | MIT (VIrage); SDK headers GPL-3.0-or-later |
 | `natives/1794606036.json` | ScriptHook VI's NativeDB data, adapted (below) | CC BY 4.0 |
 | `hook-pack.json`, `NOTICE.md` | this repository | GPL-3.0-or-later |
 | `LICENSES/` | the licence texts named here | each text's own terms |
@@ -64,4 +64,5 @@ Both binaries are linked with the static Microsoft C/C++ runtime of the pinned M
 The corresponding source of a hook pack is `hook-pack-<n>-source.zip` in the same release: every
 file of this repository at the commit the release was built from (its zip comment names the
 commit), including the build scripts, `toolchain.env` and the workflow that built it. The snapshots
-under `src/` are upstream's files byte for byte; `patches/` is empty, so nothing was changed.
+under `src/` are upstream's files byte for byte; `patches/` holds the changes made to
+VIrage's plugin, which the build applies to a copy of its sources.
